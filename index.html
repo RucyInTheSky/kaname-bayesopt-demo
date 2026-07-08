@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>さわれるベイズ最適化|ガウス過程と獲得関数を体験できる無料シミュレーター 🥞</title>
+<meta name="description" content="ベイズ最適化をブラウザで体験できる無料デモ。グラフをタップして実験すると、ガウス過程の予測(不確かさの帯)と獲得関数が動きます。探索と活用のバランスも切り替え可能。数式なしで実験計画の最適化がわかる教材アプリです。">
+<link rel="canonical" href="https://example.com/touch_bayesopt.html"><!-- デプロイ後に実URLへ差し替え -->
+<meta property="og:type" content="website">
+<meta property="og:title" content="さわれるベイズ最適化 🥞|ガウス過程と獲得関数を指で体験">
+<meta property="og:description" content="タップでホットケーキを焼いて、世界一おいしい温度をAIと探すデモ。ベイズ最適化の「探索と活用」が数式なしでわかります。">
+<meta property="og:url" content="https://example.com/touch_bayesopt.html"><!-- デプロイ後に実URLへ差し替え -->
+<meta property="og:site_name" content="かなめ|ベイズ最適化をホットケーキで">
+<meta property="og:locale" content="ja_JP">
+<!-- <meta property="og:image" content="https://example.com/ogp_bayesopt.png"> OGP画像(1200x630)を用意したら有効化 -->
+<meta name="twitter:card" content="summary">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+Rounded+1c:wght@400;500;800&display=swap" rel="stylesheet">
+<style>
+  :root{
+    --bg:#241610;        /* 夜のキッチン(エスプレッソ) */
+    --panel:#2f1e15;
+    --line:#4a3423;
+    --ink:#f3e7d3;       /* 生クリーム */
+    --ink-dim:#c9b393;
+    --butter:#f5c544;    /* バター(アクセント) */
+    --maple:#d98a3d;     /* メープル */
+    --band:rgba(245,197,68,.16);
+    --good:#8fd47a;
+  }
+  *{box-sizing:border-box;margin:0;padding:0;-webkit-tap-highlight-color:transparent}
+  html,body{height:100%}
+  body{
+    background:var(--bg);
+    color:var(--ink);
+    font-family:"M PLUS Rounded 1c","Hiragino Maru Gothic ProN","Yu Gothic",sans-serif;
+    display:flex;justify-content:center;
+    padding:14px 12px 28px;
+  }
+  .app{width:100%;max-width:560px}
+
+  header{margin-bottom:12px}
+  .eyebrow{font-size:11px;letter-spacing:.18em;color:var(--maple);font-weight:500}
+  h1{font-size:22px;font-weight:800;line-height:1.35;margin-top:2px}
+  h1 .pk{display:inline-block}
+  .lede{font-size:12.5px;color:var(--ink-dim);margin-top:4px;line-height:1.7}
+
+  .board{
+    background:var(--panel);
+    border:1px solid var(--line);
+    border-radius:16px;
+    padding:12px 10px 8px;
+  }
+  .stats{
+    display:flex;gap:8px;margin-bottom:8px;padding:0 2px;
+  }
+  .stat{
+    flex:1;background:rgba(0,0,0,.22);border-radius:10px;
+    padding:7px 8px;min-width:0;
+  }
+  .stat .k{font-size:10px;color:var(--ink-dim);letter-spacing:.06em}
+  .stat .v{font-size:16px;font-weight:800;margin-top:1px;white-space:nowrap}
+  .stat .v small{font-size:10px;font-weight:500;color:var(--ink-dim);margin-left:2px}
+
+  canvas{display:block;width:100%;border-radius:10px;touch-action:manipulation}
+  #gp{background:#20130d;cursor:crosshair}
+  .acq-label{
+    display:flex;justify-content:space-between;align-items:baseline;
+    font-size:10.5px;color:var(--ink-dim);padding:6px 4px 2px;
+  }
+  .acq-label b{color:var(--butter);font-weight:500}
+  #acq{background:#20130d;margin-top:2px}
+
+  .controls{margin-top:12px;display:flex;flex-direction:column;gap:10px}
+  .btn-row{display:flex;gap:8px}
+  button{
+    font-family:inherit;font-weight:800;font-size:14px;
+    border:none;border-radius:12px;padding:13px 10px;cursor:pointer;
+    transition:transform .08s ease, filter .15s ease;
+  }
+  button:active{transform:scale(.97)}
+  button:focus-visible{outline:3px solid var(--butter);outline-offset:2px}
+  #suggestBtn{
+    flex:2.2;background:var(--butter);color:#3a2408;
+  }
+  #suggestBtn:disabled{filter:grayscale(.6) brightness(.65);cursor:not-allowed}
+  #resetBtn{flex:1;background:transparent;color:var(--ink-dim);border:1px solid var(--line);font-weight:500}
+  #truthBtn{flex:1.2;background:transparent;color:var(--maple);border:1px solid var(--line);font-weight:500}
+
+  .slider-box{
+    background:rgba(0,0,0,.22);border-radius:12px;padding:10px 14px 12px;
+  }
+  .slider-head{display:flex;justify-content:space-between;font-size:12px;font-weight:500}
+  .slider-head .mode{color:var(--butter);font-weight:800}
+  input[type=range]{
+    width:100%;margin-top:8px;accent-color:var(--butter);height:22px;
+  }
+  .slider-ends{display:flex;justify-content:space-between;font-size:10.5px;color:var(--ink-dim);margin-top:2px}
+
+  .hint{
+    margin-top:12px;font-size:12px;line-height:1.9;color:var(--ink-dim);
+    border-left:3px solid var(--maple);padding-left:10px;
+  }
+  .hint b{color:var(--ink);font-weight:800}
+  footer{margin-top:14px;font-size:10.5px;color:#8a7358;text-align:center;line-height:1.8}
+
+  @media (prefers-reduced-motion: reduce){
+    *{transition:none !important;animation:none !important}
+  }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="eyebrow">TOUCH THE BAYESIAN OPTIMIZATION</div>
+    <h1>さわれるベイズ最適化 <span class="pk">🥞</span></h1>
+    <p class="lede">世界一おいしい焼き温度を、AIといっしょに探しましょう。グラフをタップ=その温度で1枚焼く、です。ガウス過程の「予測の帯」と獲得関数が、あなたの実験計画をその場で更新します。</p>
+  </header>
+
+  <div class="board">
+    <div class="stats">
+      <div class="stat"><div class="k">焼いた枚数</div><div class="v" id="count">0<small>枚</small></div></div>
+      <div class="stat"><div class="k">ベストスコア</div><div class="v" id="best">–</div></div>
+      <div class="stat"><div class="k">ベスト温度</div><div class="v" id="bestT">–</div></div>
+    </div>
+    <canvas id="gp" aria-label="ガウス過程の予測グラフ。タップした温度でホットケーキを焼きます"></canvas>
+    <div class="acq-label"><span>AIの「次ここ焼きたい」度 <b>(獲得関数)</b></span><span id="acqPeak"></span></div>
+    <canvas id="acq" aria-label="獲得関数のグラフ"></canvas>
+  </div>
+
+  <div class="controls">
+    <div class="btn-row">
+      <button id="suggestBtn" disabled>🤖 AIの提案どおりに焼く</button>
+      <button id="truthBtn">正解を見る</button>
+      <button id="resetBtn">リセット</button>
+    </div>
+    <div class="slider-box">
+      <div class="slider-head"><span>AIの性格</span><span class="mode" id="modeLabel">バランス型</span></div>
+      <input type="range" id="kappa" min="0" max="30" value="12" aria-label="探索と活用のバランス">
+      <div class="slider-ends"><span>🍚 堅実派(いつもの店)</span><span>🚀 冒険派(新しい店)</span></div>
+    </div>
+  </div>
+
+  <p class="hint">
+    <b>あそびかた</b><br>
+    ① まず適当に2〜3枚焼く(グラフをタップ)<br>
+    ② バター色の<b>帯</b>=AIの「自信のなさ」。データの近くは細く、遠くは太い<br>
+    ③ 「🤖AIの提案」を押し続けると…少ない枚数で最高の1枚にたどり着けるはず🥞✨
+  </p>
+
+  <footer>かなめ|【ベイズ最適化】シリーズ おまけ実験室<br>スコアには毎回すこし「ゆらぎ」(観測ノイズ)が入ります。実験ってそういうものですよね。</footer>
+</div>
+
+<script>
+"use strict";
+/* ================= 問題設定 ================= */
+const T_MIN=140, T_MAX=220;          // 焼き温度[℃]
+const NOISE_SD=2.2;                  // 観測ノイズ
+// 真の関数(ヒミツ): 187℃にベストな山、155℃に惜しい局所峰、高温は焦げて急落
+function truth(t){
+  const main=86*Math.exp(-((t-187)**2)/(2*13**2));
+  const local=52*Math.exp(-((t-155)**2)/(2*9**2));
+  const burn=-30*Math.exp((t-214)/6);
+  return Math.max(2, 8+main+local+burn);
+}
+/* ================= GP (RBFカーネル) ================= */
+const ELL=11, SIG2=28**2, NVAR=NOISE_SD**2, PRIOR_MEAN=35;
+const k=(a,b)=>SIG2*Math.exp(-((a-b)**2)/(2*ELL*ELL));
+function cholSolve(A,b){ // A x = b (対称正定値) 小規模用
+  const n=A.length,L=Array.from({length:n},()=>new Array(n).fill(0));
+  for(let i=0;i<n;i++)for(let j=0;j<=i;j++){
+    let s=A[i][j];for(let m=0;m<j;m++)s-=L[i][m]*L[j][m];
+    L[i][j]= i===j ? Math.sqrt(Math.max(s,1e-9)) : s/L[j][j];
+  }
+  const y=new Array(n);
+  for(let i=0;i<n;i++){let s=b[i];for(let m=0;m<i;m++)s-=L[i][m]*y[m];y[i]=s/L[i][i];}
+  const x=new Array(n);
+  for(let i=n-1;i>=0;i--){let s=y[i];for(let m=i+1;m<n;m++)s-=L[m][i]*x[m];x[i]=s/L[i][i];}
+  return x;
+}
+function gpPredict(X,Y,grid){
+  if(X.length===0) return grid.map(()=>({mu:PRIOR_MEAN, sd:Math.sqrt(SIG2)}));
+  const n=X.length;
+  const K=X.map((xi,i)=>X.map((xj,j)=>k(xi,xj)+(i===j?NVAR:0)));
+  const yc=Y.map(v=>v-PRIOR_MEAN);
+  const alpha=cholSolve(K,yc);
+  return grid.map(g=>{
+    const ks=X.map(xi=>k(g,xi));
+    const mu=PRIOR_MEAN+ks.reduce((s,v,i)=>s+v*alpha[i],0);
+    const v=cholSolve(K,ks);
+    let varr=SIG2-ks.reduce((s,kv,i)=>s+kv*v[i],0);
+    return {mu, sd:Math.sqrt(Math.max(varr,1e-6))};
+  });
+}
+/* ================= 状態 ================= */
+let X=[],Y=[],showTruth=false;
+const GRID_N=161;
+const grid=Array.from({length:GRID_N},(_,i)=>T_MIN+(T_MAX-T_MIN)*i/(GRID_N-1));
+let pred=gpPredict(X,Y,grid), suggestT=null;
+
+/* ================= 描画 ================= */
+const gpC=document.getElementById('gp'), acqC=document.getElementById('acq');
+const DPR=Math.min(window.devicePixelRatio||1,2);
+let W,GH=250,AH=64,PAD_L=34,PAD_R=12,PAD_T=14,PAD_B=26;
+function sizeCanvases(){
+  W=gpC.clientWidth||500;
+  for(const [c,h] of [[gpC,GH],[acqC,AH]]){
+    c.width=W*DPR;c.height=h*DPR;c.style.height=h+'px';
+    c.getContext('2d').setTransform(DPR,0,0,DPR,0,0);
+  }
+}
+const tx=t=>PAD_L+(t-T_MIN)/(T_MAX-T_MIN)*(W-PAD_L-PAD_R);
+const xt=px=>T_MIN+(px-PAD_L)/(W-PAD_L-PAD_R)*(T_MAX-T_MIN);
+const sy=s=>PAD_T+(1-s/100)*(GH-PAD_T-PAD_B);
+
+function pancakeColor(t){ // 温度で焼き色が変わる🥞
+  if(t<162)return'#efe0b8'; if(t<175)return'#eec973';
+  if(t<196)return'#d99a3f'; if(t<208)return'#a9662a'; return'#5f351a';
+}
+function kappa(){return document.getElementById('kappa').value/10}
+function acquisition(){return pred.map(p=>p.mu+kappa()*p.sd)}
+
+function draw(){
+  const g=gpC.getContext('2d');
+  g.clearRect(0,0,W,GH);
+  // 目盛り
+  g.strokeStyle='rgba(243,231,211,.08)';g.fillStyle='#8a7358';
+  g.font='10px "M PLUS Rounded 1c",sans-serif';g.textAlign='center';g.lineWidth=1;
+  for(let t=140;t<=220;t+=20){
+    g.beginPath();g.moveTo(tx(t),PAD_T);g.lineTo(tx(t),GH-PAD_B);g.stroke();
+    g.fillText(t+'℃',tx(t),GH-10);
+  }
+  g.textAlign='right';
+  for(let s=0;s<=100;s+=50){
+    g.beginPath();g.moveTo(PAD_L,sy(s));g.lineTo(W-PAD_R,sy(s));g.stroke();
+    g.fillText(s,PAD_L-6,sy(s)+3);
+  }
+  // 不確かさの帯(±2σ)
+  g.beginPath();
+  grid.forEach((t,i)=>{const y=sy(Math.min(100,pred[i].mu+2*pred[i].sd)); i?g.lineTo(tx(t),y):g.moveTo(tx(t),y)});
+  for(let i=GRID_N-1;i>=0;i--)g.lineTo(tx(grid[i]),sy(Math.max(0,pred[i].mu-2*pred[i].sd)));
+  g.closePath();g.fillStyle='rgba(245,197,68,.16)';g.fill();
+  // 予測の平均線
+  g.beginPath();
+  grid.forEach((t,i)=>{const y=sy(pred[i].mu);i?g.lineTo(tx(t),y):g.moveTo(tx(t),y)});
+  g.strokeStyle='#f5c544';g.lineWidth=2;g.stroke();
+  // 正解(トグル時)
+  if(showTruth){
+    g.beginPath();
+    grid.forEach((t,i)=>{const y=sy(truth(t));i?g.lineTo(tx(t),y):g.moveTo(tx(t),y)});
+    g.strokeStyle='rgba(143,212,122,.85)';g.setLineDash([5,4]);g.lineWidth=1.6;g.stroke();g.setLineDash([]);
+    g.fillStyle='#8fd47a';g.textAlign='left';g.fillText('― 正解(ふだんは見えません)',PAD_L+4,PAD_T+10);
+  }
+  // AI提案位置
+  if(suggestT!=null){
+    g.strokeStyle='rgba(245,197,68,.7)';g.setLineDash([3,4]);
+    g.beginPath();g.moveTo(tx(suggestT),PAD_T);g.lineTo(tx(suggestT),GH-PAD_B);g.stroke();g.setLineDash([]);
+    g.fillStyle='#f5c544';g.textAlign='center';
+    g.fillText('🤖ここ!',tx(suggestT),PAD_T+2);
+  }
+  // データ点=ホットケーキ
+  X.forEach((t,i)=>{
+    g.beginPath();g.arc(tx(t),sy(Y[i]),7,0,Math.PI*2);
+    g.fillStyle=pancakeColor(t);g.fill();
+    g.strokeStyle='#20130d';g.lineWidth=2;g.stroke();
+    g.beginPath();g.arc(tx(t)-2,sy(Y[i])-2,2,0,Math.PI*2); // バターの照り
+    g.fillStyle='rgba(255,255,255,.55)';g.fill();
+  });
+  // 空の状態
+  if(X.length===0){
+    g.fillStyle='#c9b393';g.textAlign='center';g.font='13px "M PLUS Rounded 1c",sans-serif';
+    g.fillText('👇 グラフをタップして、1枚目を焼いてみてください',W/2,GH/2);
+  }
+  // 獲得関数パネル
+  const a=acqC.getContext('2d');a.clearRect(0,0,W,AH);
+  const acq=acquisition(),mx=Math.max(...acq),mn=Math.min(...acq),rg=Math.max(mx-mn,1e-6);
+  a.beginPath();a.moveTo(tx(grid[0]),AH-4);
+  grid.forEach((t,i)=>a.lineTo(tx(t),AH-6-(acq[i]-mn)/rg*(AH-14)));
+  a.lineTo(tx(grid[GRID_N-1]),AH-4);a.closePath();
+  const gr=a.createLinearGradient(0,0,0,AH);
+  gr.addColorStop(0,'rgba(245,197,68,.55)');gr.addColorStop(1,'rgba(245,197,68,.06)');
+  a.fillStyle=gr;a.fill();
+  const bi=acq.indexOf(mx);
+  suggestT=X.length>=2?grid[bi]:null;
+  if(suggestT!=null){
+    a.beginPath();a.arc(tx(suggestT),AH-6-(mx-mn)/rg*(AH-14),4,0,Math.PI*2);
+    a.fillStyle='#fff1c4';a.fill();
+    document.getElementById('acqPeak').textContent='いま一番焼きたいのは '+Math.round(suggestT)+'℃';
+  } else {
+    document.getElementById('acqPeak').textContent='(2枚焼くと動き出します)';
+  }
+  document.getElementById('suggestBtn').disabled=(suggestT==null);
+}
+/* ================= 操作 ================= */
+function bake(t){
+  t=Math.max(T_MIN,Math.min(T_MAX,t));
+  const noise=(Math.random()+Math.random()+Math.random()-1.5)*NOISE_SD; // ほぼ正規
+  const y=Math.max(0,Math.min(100,truth(t)+noise));
+  X.push(t);Y.push(y);
+  pred=gpPredict(X,Y,grid);
+  document.getElementById('count').innerHTML=X.length+'<small>枚</small>';
+  const bi=Y.indexOf(Math.max(...Y));
+  document.getElementById('best').textContent=Y[bi].toFixed(1);
+  document.getElementById('bestT').textContent=Math.round(X[bi])+'℃';
+  draw();
+}
+gpC.addEventListener('pointerdown',e=>{
+  const r=gpC.getBoundingClientRect();
+  const t=xt(e.clientX-r.left);
+  if(t>=T_MIN&&t<=T_MAX)bake(t);
+});
+document.getElementById('suggestBtn').addEventListener('click',()=>{if(suggestT!=null)bake(suggestT)});
+document.getElementById('resetBtn').addEventListener('click',()=>{
+  X=[];Y=[];showTruth=false;suggestT=null;pred=gpPredict(X,Y,grid);
+  document.getElementById('count').innerHTML='0<small>枚</small>';
+  document.getElementById('best').textContent='–';
+  document.getElementById('bestT').textContent='–';
+  document.getElementById('truthBtn').textContent='正解を見る';
+  draw();
+});
+document.getElementById('truthBtn').addEventListener('click',function(){
+  showTruth=!showTruth;this.textContent=showTruth?'正解を隠す':'正解を見る';draw();
+});
+document.getElementById('kappa').addEventListener('input',function(){
+  const v=this.value/10,l=document.getElementById('modeLabel');
+  l.textContent=v<0.7?'🍚 堅実派':v<2.0?'バランス型':'🚀 冒険派';
+  draw();
+});
+window.addEventListener('resize',()=>{sizeCanvases();draw()});
+sizeCanvases();draw();
+</script>
+</body>
+</html>
